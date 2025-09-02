@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_firebase_firestore_second/firestore/helpers/enum_order.dart';
@@ -22,15 +24,20 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
    FirebaseFirestore firestore = FirebaseFirestore.instance;
 
  OrdemProduto ordem = OrdemProduto.name;
- bool isDescrecente = false;
+ bool isDecrescente = false;
 
-
-
+ late StreamSubscription listener;
 
    @override
   void initState() {
-   refresh();
+   setuplisteners();
     super.initState();
+  }
+
+@override
+  void dispose() {
+    listener.cancel();
+    super.dispose();
   }
 
   @override
@@ -42,7 +49,7 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
           children: [
             Text(widget.listin.name),
             Text(
-              "Ordenado por ${_getOrdemTexto()}${isDescrecente ? ' ↓' : ' ↑'}",
+              "Ordenado por ${_getOrdemTexto()}${isDecrescente ? ' ↓' : ' ↑'}",
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
             ),
           ],
@@ -98,12 +105,12 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
               const PopupMenuDivider(),
               CheckedPopupMenuItem(
                 value: "decrescente",
-                checked: isDescrecente,
+                checked: isDecrescente,
                 child: Row(
                   children: [
-                    Icon(isDescrecente ? Icons.arrow_downward : Icons.arrow_upward, size: 20),
+                    Icon(isDecrescente ? Icons.arrow_downward : Icons.arrow_upward, size: 20),
                     SizedBox(width: 8),
-                    Text(isDescrecente ? "Ordem Decrescente" : "Ordem Crescente"),
+                    Text(isDecrescente ? "Ordem Decrescente" : "Ordem Crescente"),
                   ],
                 ),
               ),
@@ -112,7 +119,7 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
           onSelected: (value) {
             setState(() {
               if (value == "decrescente") {
-                isDescrecente = !isDescrecente;
+                isDecrescente = !isDecrescente;
               } else {
                 ordem = value as OrdemProduto;
               }
@@ -329,9 +336,6 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
                       .doc(produto.id)
                       .set(produto.toMap());
 
-                      // Atualizar a lista
-                      refresh();
-
                       // Fechar o Modal
                       Navigator.pop(context);
                     },
@@ -402,7 +406,6 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
         .doc(produto.id)
         .update({'isComprado': produto.isComprado});
 
-    refresh();
   }
 
   ordenarListas() {
@@ -431,7 +434,7 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
         break;
     }
     
-    return isDescrecente ? -comparacao : comparacao;
+    return isDecrescente ? -comparacao : comparacao;
   }
 
   String _getOrdemTexto() {
@@ -444,5 +447,19 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
         return "Quantidade";
     }
   }
+  
+  setuplisteners(){
+     listener = firestore
+        .collection("listins")
+        .doc(widget.listin.id)
+        .collection("produtos")
+        .snapshots()
+        .listen(
+      (snapshot) {
+        print("MUDOU!");
+        // Atualizar a lista quando houver mudanças no Firestore
+        refresh();
+      }
+    );
+  }
 }
-
