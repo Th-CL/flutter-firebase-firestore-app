@@ -6,6 +6,7 @@ class ListTileProduto extends StatelessWidget {
   final bool isComprado;
   final Function showModal;
   final Function(Produto) iconClick;
+  final Function(Produto) deleteClick;
 
   const ListTileProduto({
     super.key,
@@ -13,6 +14,7 @@ class ListTileProduto extends StatelessWidget {
     required this.isComprado,
     required this.showModal,
     required this.iconClick,
+    required this.deleteClick,
   });
 
   @override
@@ -28,6 +30,12 @@ class ListTileProduto extends StatelessWidget {
         icon: Icon(
           (isComprado) ? Icons.shopping_basket : Icons.check,
         ),
+      ),
+      trailing: IconButton(
+        onPressed: () {
+          deleteClick(produto);
+        },
+        icon: Icon(Icons.delete, color: Colors.red),
       ),
       title: Text(
         (produto.amount == null)

@@ -145,10 +145,10 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
               child: Column(
                 children: [
                   Text(
-                    "R\$${0}",
+                    "R\$${calcularPrecoPegos()}",
                     style: const TextStyle(fontSize: 42),
                   ),
-                  Text(
+                  const Text(
                     "total previsto para essa compra",
                     style: const TextStyle(fontStyle: FontStyle.italic),
                   ),
@@ -175,6 +175,7 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
                   isComprado: false,
                   showModal: showFormModal,
                   iconClick: alternarComprado,
+                  deleteClick: removerProduto,
                 );
               }),
             ),
@@ -198,6 +199,7 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
                   isComprado: true,
                   showModal: showFormModal,
                   iconClick: alternarComprado,
+                  deleteClick: removerProduto,
                 );
               }),
             ),
@@ -243,7 +245,7 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
       // Define que as bordas verticais serão arredondadas
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
+          top: Radius.circular(32),
         ),
       ),
       builder: (context) {
@@ -406,6 +408,8 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
         .doc(produto.id)
         .update({'isComprado': produto.isComprado});
 
+    // Atualizar a interface para refletir a mudança no valor total
+    refresh();
   }
 
   ordenarListas() {
@@ -462,4 +466,21 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
       }
     );
   }
+  removerProduto(Produto produto) async {
+    await firestore
+        .collection('listins')
+        .doc(widget.listin.id)
+        .collection('produtos')
+        .doc(produto.id)
+        .delete();
+  }
+double calcularPrecoPegos() {
+    double total = 0;
+    for (Produto produto in listaProdutosPegos) {
+        if (produto.amount != null && produto.price != null) {
+            total += (produto.amount! * produto.price!);
+        }
+    }
+    return total;
+}
 }
