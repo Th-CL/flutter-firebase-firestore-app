@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uuid/uuid.dart';
 import '../models/listin.dart';
 import 'package:flutter_firebase_firestore_second/presentation/produto_screen.dart';
@@ -26,6 +27,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Listin - Feira Colaborativa"),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await FirebaseAuth.instance.signOut();
+            },
+            tooltip: 'Sair',
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {
