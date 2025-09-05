@@ -215,66 +215,42 @@ class _AuthScreenState extends State<AuthScreen> {
 
   void botaoEnviarClicado() {
     if (_formKey.currentState!.validate()) {
-      String email = _emailController.text.trim();
-      String senha = _senhaController.text;
-      String nome = _nomeController.text.trim();
+      final email = _emailController.text.trim();
+      final senha = _senhaController.text;
+      final nome = _nomeController.text.trim();
 
-      setState(() {
-        _isLoading = true;
-      });
-
-      if (isEntrando) {
-        _entrarUsuario(email: email, senha: senha);
-      } else {
-        _criarUsuario(email: email, senha: senha, nome: nome);
-      }
+      _processarAutenticacao(
+        email: email,
+        senha: senha,
+        nome: nome,
+      );
     }
   }
 
-  void _entrarUsuario({required String email, required String senha}) async {
-    await _authController.processLogin(
-      context: context,
-      email: email,
-      password: senha,
-      homeScreen: const HomeScreen(),
-      onLoadingStart: () {
-        if (mounted) {
-          setState(() {
-            _isLoading = true;
-          });
-        }
-      },
-      onLoadingEnd: () {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-        }
-      },
-    );
+  // Método helper para gerenciar loading
+  void _setLoading(bool loading) {
+    if (mounted) {
+      setState(() {
+        _isLoading = loading;
+      });
+    }
   }
 
-  void _criarUsuario({required String email, required String senha, required String nome}) async {
-    await _authController.processRegistration(
+  // Método unificado para processar autenticação
+  void _processarAutenticacao({
+    required String email,
+    required String senha,
+    String? nome,
+  }) async {
+    await _authController.processAuthentication(
       context: context,
       email: email,
       password: senha,
       displayName: nome,
+      isLogin: isEntrando,
       homeScreen: const HomeScreen(),
-      onLoadingStart: () {
-        if (mounted) {
-          setState(() {
-            _isLoading = true;
-          });
-        }
-      },
-      onLoadingEnd: () {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-        }
-      },
+      onLoadingStart: () => _setLoading(true),
+      onLoadingEnd: () => _setLoading(false),
     );
   }
 

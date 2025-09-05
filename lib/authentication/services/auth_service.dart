@@ -187,5 +187,55 @@ class AuthController {
 
   // Getter para acessar o AuthService
   AuthService get authService => _authService;
+
+  // Método simplificado para processar autenticação baseado no tipo
+  Future<void> processAuthentication({
+    required BuildContext context,
+    required String email,
+    required String password,
+    String? displayName,
+    required bool isLogin,
+    required VoidCallback onLoadingStart,
+    required VoidCallback onLoadingEnd,
+    required Widget homeScreen,
+  }) async {
+    onLoadingStart();
+    
+    final result = isLogin 
+      ? await _authService.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        )
+      : await _authService.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+          displayName: displayName ?? '',
+        );
+
+    if (result.isSuccess) {
+      if (context.mounted) {
+        if (!isLogin) {
+          SnackBarService.showSuccess(context, "Conta criada com sucesso!");
+          // Pequeno delay para mostrar a mensagem antes de navegar
+          await Future.delayed(const Duration(milliseconds: 1500));
+        }
+        if (context.mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => homeScreen),
+          );
+        }
+      }
+    } else {
+      if (context.mounted) {
+        final errorMessage = isLogin 
+          ? (result.errorMessage ?? "Erro ao fazer login")
+          : (result.errorMessage ?? "Erro ao criar conta");
+        SnackBarService.showError(context, errorMessage);
+      }
+    }
+
+    onLoadingEnd();
+  }
 }
 
