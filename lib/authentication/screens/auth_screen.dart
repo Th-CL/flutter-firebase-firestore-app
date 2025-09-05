@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../../firestore/presentation/home_screen.dart';
+import '../services/auth_service.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -14,6 +14,8 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _senhaController = TextEditingController();
   final TextEditingController _confirmaController = TextEditingController();
   final TextEditingController _nomeController = TextEditingController();
+
+  final AuthController _authController = AuthController();
 
   bool isEntrando = true;
   bool _isLoading = false;
@@ -192,8 +194,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       },
                       child: Text(
                         (isEntrando)
-                            ? "Ainda não tem conta?\\nClique aqui para cadastrar."
-                            : "Já tem uma conta?\\nClique aqui para entrar",
+                            ? "Ainda não tem conta?\nClique aqui para cadastrar."
+                            : "Já tem uma conta?\nClique aqui para entrar",
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.blue,
@@ -230,114 +232,50 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _entrarUsuario({required String email, required String senha}) async {
-    try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: senha,
-      );
-      
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomeScreen()),
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      String mensagem = "Erro ao fazer login";
-      
-      switch (e.code) {
-        case 'user-not-found':
-          mensagem = "Usuário não encontrado";
-          break;
-        case 'wrong-password':
-          mensagem = "Senha incorreta";
-          break;
-        case 'invalid-email':
-          mensagem = "E-mail inválido";
-          break;
-        case 'user-disabled':
-          mensagem = "Usuário desabilitado";
-          break;
-        case 'too-many-requests':
-          mensagem = "Muitas tentativas. Tente novamente mais tarde";
-          break;
-        default:
-          mensagem = "Erro: \${e.message}";
-      }
-      
-      _mostrarMensagem(mensagem);
-    } catch (e) {
-      _mostrarMensagem("Erro inesperado: \${e.toString()}");
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
+    await _authController.processLogin(
+      context: context,
+      email: email,
+      password: senha,
+      homeScreen: const HomeScreen(),
+      onLoadingStart: () {
+        if (mounted) {
+          setState(() {
+            _isLoading = true;
+          });
+        }
+      },
+      onLoadingEnd: () {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+      },
+    );
   }
 
   void _criarUsuario({required String email, required String senha, required String nome}) async {
-    try {
-      UserCredential userCredential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
-        password: senha,
-      );
-      
-      // Atualizar o nome do usuário
-      await userCredential.user?.updateDisplayName(nome);
-      
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomeScreen()),
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      String mensagem = "Erro ao criar conta";
-      
-      switch (e.code) {
-        case 'weak-password':
-          mensagem = "Senha muito fraca";
-          break;
-        case 'email-already-in-use':
-          mensagem = "Este e-mail já está em uso";
-          break;
-        case 'invalid-email':
-          mensagem = "E-mail inválido";
-          break;
-        case 'operation-not-allowed':
-          mensagem = "Operação não permitida";
-          break;
-        default:
-          mensagem = "Erro: \${e.message}";
-      }
-      
-      _mostrarMensagem(mensagem);
-    } catch (e) {
-      _mostrarMensagem("Erro inesperado: \${e.toString()}");
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  void _mostrarMensagem(String mensagem) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(mensagem),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
-      );
-    }
+    await _authController.processRegistration(
+      context: context,
+      email: email,
+      password: senha,
+      displayName: nome,
+      homeScreen: const HomeScreen(),
+      onLoadingStart: () {
+        if (mounted) {
+          setState(() {
+            _isLoading = true;
+          });
+        }
+      },
+      onLoadingEnd: () {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+      },
+    );
   }
 
   void _limparCampos() {
