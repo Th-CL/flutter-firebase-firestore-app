@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../firestore/presentation/home_screen.dart';
 import '../services/auth_service.dart';
+import '../services/snackbar.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -15,7 +16,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final TextEditingController _confirmaController = TextEditingController();
   final TextEditingController _nomeController = TextEditingController();
 
-  final AuthController _authController = AuthController();
+  final AuthService _authService = AuthService();
 
   bool isEntrando = true;
   bool _isLoading = false;
@@ -140,6 +141,13 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 16),
                     // Campo Confirmar Senha (só no cadastro)
+                    Visibility(visible: isEntrando, 
+                    child: TextButton(onPressed: (){
+                      esqueciMinhaSenha();
+                    },
+                     child: Text('Esqueceu a senha?')
+                     ,)
+                     ),
                     Visibility(
                       visible: !isEntrando,
                       child: Column(
@@ -202,7 +210,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -219,11 +227,15 @@ class _AuthScreenState extends State<AuthScreen> {
       final senha = _senhaController.text;
       final nome = _nomeController.text.trim();
 
+      // Método atual (recomendado - usa arquitetura completa)
       _processarAutenticacao(
         email: email,
         senha: senha,
         nome: nome,
       );
+
+      // Para testar o novo método solicitado, descomente a linha abaixo:
+      // if (isEntrando) _entrarUsuarioSimples(email: email, senha: senha);
     }
   }
 
@@ -242,16 +254,48 @@ class _AuthScreenState extends State<AuthScreen> {
     required String senha,
     String? nome,
   }) async {
-    await _authController.processAuthentication(
-      context: context,
-      email: email,
-      password: senha,
-      displayName: nome,
-      isLogin: isEntrando,
-      homeScreen: const HomeScreen(),
-      onLoadingStart: () => _setLoading(true),
-      onLoadingEnd: () => _setLoading(false),
-    );
+    _setLoading(true);
+    
+    try {
+      String? erro;
+      
+      if (isEntrando) {
+        // Login
+        erro = await _authService.entrarUsuario(
+          email: email,
+          senha: senha,
+        );
+      } else {
+        // Cadastro
+        erro = await _authService.criarUsuario(
+          email: email,
+          senha: senha,
+          nome: nome ?? '',
+        );
+      }
+
+      if (erro == null) {
+        // Sucesso
+        if (mounted) {
+          SnackBarService.showSuccess(
+            context,
+            isEntrando ? "Login realizado com sucesso!" : "Conta criada com sucesso!",
+          );
+          
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const HomeScreen()),
+          );
+        }
+      } else {
+        // Erro
+        if (mounted) {
+          SnackBarService.showError(context, erro);
+        }
+      }
+    } finally {
+      _setLoading(false);
+    }
   }
 
   void _limparCampos() {
@@ -268,5 +312,168 @@ class _AuthScreenState extends State<AuthScreen> {
     _confirmaController.dispose();
     _nomeController.dispose();
     super.dispose();
+  }
+
+
+
+  void esqueciMinhaSenha() async {
+    // Mostrar dialog para inserir email
+    final resultado = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final TextEditingController emailDialogController = 
+            TextEditingController(text: _emailController.text.trim());
+        bool isLoading = false;
+        String? mensagemErro; // Para mostrar erros dentro do dialog
+
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: Row(
+                children: [
+                  Icon(Icons.lock_reset, color: Colors.orange.shade700),
+                  const SizedBox(width: 8),
+                  const Text("Recuperar Senha"),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    "Digite seu e-mail para receber as instruções de redefinição de senha:",
+                    style: TextStyle(fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: emailDialogController,
+                    keyboardType: TextInputType.emailAddress,
+                    enabled: !isLoading,
+                    decoration: InputDecoration(
+                      labelText: "E-mail",
+                      hintText: "Digite seu e-mail",
+                      prefixIcon: const Icon(Icons.email),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      filled: true,
+                      fillColor: Colors.grey.shade50,
+                    ),
+                  ),
+                  // Mostrar mensagem de erro dentro do dialog
+                  if (mensagemErro != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        border: Border.all(color: Colors.red.shade300),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              mensagemErro!,
+                              style: TextStyle(
+                                color: Colors.red.shade700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isLoading ? null : () {
+                    Navigator.of(dialogContext).pop(null); // Cancelado
+                  },
+                  child: Text(
+                    "Cancelar",
+                    style: TextStyle(color: Colors.grey.shade600),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: isLoading ? null : () async {
+                    final email = emailDialogController.text.trim();
+                    
+                    if (email.isEmpty) {
+                      setState(() {
+                        mensagemErro = "Digite um e-mail válido";
+                      });
+                      return;
+                    }
+
+                    setState(() {
+                      isLoading = true;
+                      mensagemErro = null; // Limpar erro anterior
+                    });
+
+                    print("📧 Iniciando processo de redefinição para: $email");
+
+                    final erro = await _authService.redefinicaoSenha(email: email);
+                    
+                    print("📋 Resultado recebido: erro='$erro'");
+                    
+                    setState(() {
+                      isLoading = false;
+                    });
+
+                    if (erro != null) {
+                      // Mostrar erro dentro do dialog
+                      print("🔴 Mostrando erro no dialog: $erro");
+                      setState(() {
+                        mensagemErro = erro;
+                      });
+                    } else {
+                      print("🟢 Sucesso! Fechando dialog...");
+                      // Sucesso - fechar dialog e mostrar sucesso
+                      Navigator.of(dialogContext).pop({
+                        'erro': null,
+                        'email': email,
+                      });
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange.shade700,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: isLoading 
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text("Enviar E-mail"),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    // Processar resultado após o dialog fechar (apenas para sucesso)
+    if (resultado != null && mounted) {
+      final erro = resultado['erro'] as String?;
+      final email = resultado['email'] as String;
+      
+      if (erro == null) {
+        // Sucesso - mostrar mensagem verde
+        SnackBarService.showSuccess(context, "E-mail de recuperação enviado para $email");
+      }
+    }
   }
 }

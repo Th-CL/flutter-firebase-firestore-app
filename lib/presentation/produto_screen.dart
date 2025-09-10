@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import 'package:flutter_firebase_firestore_second/firestore/models/listin.dart';
 import 'package:flutter_firebase_firestore_second/model/produto.dart';
 import 'widgets/list_tile_produto.dart';
+import 'package:flutter_firebase_firestore_second/authentication/services/auth_service.dart';
 
 class ProdutoScreen extends StatefulWidget {
   final Listin listin;
@@ -22,11 +23,26 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
   List<Produto> listaProdutosPegos = [];
 
    FirebaseFirestore firestore = FirebaseFirestore.instance;
+   final AuthService _authService = AuthService();
 
  OrdemProduto ordem = OrdemProduto.name;
  bool isDecrescente = false;
 
  late StreamSubscription listener;
+
+  // Método para obter a coleção de produtos específica do usuário e listin
+  CollectionReference<Map<String, dynamic>>? get _userProductsCollection {
+    final user = _authService.currentUser;
+    if (user == null) return null;
+    
+    // Nova estrutura: users/{uid}/listins/{listinId}/produtos
+    return firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('listins')
+        .doc(widget.listin.id)
+        .collection('produtos');
+  }
 
    @override
   void initState() {
@@ -331,12 +347,18 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
                         produto.price = double.parse(priceController.text);
                       }
 
-                      // Salvar no Firestore
-                      firestore.collection("listins")
-                      .doc(widget.listin.id)
-                      .collection("produtos")
-                      .doc(produto.id)
-                      .set(produto.toMap());
+                      // Salvar no Firestore - Nova estrutura baseada em usuário
+                      final userProducts = _userProductsCollection;
+                      if (userProducts == null) {
+                        print("❌ [PRODUTO] Usuário não logado, não é possível salvar produto");
+                        return;
+                      }
+
+                      userProducts
+                          .doc(produto.id)
+                          .set(produto.toMap());
+
+                      print("💾 [PRODUTO] Produto salvo: ${produto.name} para usuário ${_authService.currentUser?.email}");
 
                       // Fechar o Modal
                       Navigator.pop(context);
@@ -353,6 +375,16 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
   }
 
   refresh() async {
+    final userProducts = _userProductsCollection;
+    if (userProducts == null) {
+      print("❌ [PRODUTO REFRESH] Usuário não logado, não é possível carregar produtos");
+      setState(() {
+        listaProdutosPlanejados = [];
+        listaProdutosPegos = [];
+      });
+      return;
+    }
+
     // Buscar todos os produtos de uma vez e filtrar localmente
     List<Produto> todosProdutos = await buscarTodosProdutos();
     
@@ -366,50 +398,74 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
   }
 
   Future<List<Produto>> buscarTodosProdutos() async {
+    final userProducts = _userProductsCollection;
+    if (userProducts == null) {
+      print("❌ [BUSCAR PRODUTOS] Usuário não logado");
+      return [];
+    }
+
     List<Produto> temp = [];
     
-    QuerySnapshot<Map<String, dynamic>> snapshot = await firestore
-        .collection('listins')
-        .doc(widget.listin.id)
-        .collection('produtos')
-        .get();
+    try {
+      QuerySnapshot<Map<String, dynamic>> snapshot = await userProducts.get();
+      
+      print("📋 [PRODUTOS] Carregando ${snapshot.docs.length} produtos do listin ${widget.listin.name}");
         
-    for (var doc in snapshot.docs) {
-      temp.add(Produto.fromMap(doc.data()));
+      for (var doc in snapshot.docs) {
+        temp.add(Produto.fromMap(doc.data()));
+      }
+    } catch (e) {
+      print("❌ [PRODUTOS] Erro ao carregar produtos: $e");
     }
     
     return temp;
   }
 
   Future<List<Produto>> filtrarProdutos(bool isComprado) async {
+    final userProducts = _userProductsCollection;
+    if (userProducts == null) {
+      print("❌ [FILTRAR PRODUTOS] Usuário não logado");
+      return [];
+    }
+
     List<Produto> temp = [];
     
-    QuerySnapshot<Map<String, dynamic>> snapshot = await firestore
-        .collection('listins')
-        .doc(widget.listin.id)
-        .collection('produtos')
-        .where('isComprado', isEqualTo: isComprado)
-        .get();
-        
-    for (var doc in snapshot.docs) {
-      temp.add(Produto.fromMap(doc.data()));
+    try {
+      QuerySnapshot<Map<String, dynamic>> snapshot = await userProducts
+          .where('isComprado', isEqualTo: isComprado)
+          .get();
+          
+      for (var doc in snapshot.docs) {
+        temp.add(Produto.fromMap(doc.data()));
+      }
+    } catch (e) {
+      print("❌ [FILTRAR PRODUTOS] Erro: $e");
     }
     
     return temp;
   }
 
   alternarComprado(Produto produto) async {
+    final userProducts = _userProductsCollection;
+    if (userProducts == null) {
+      print("❌ [ALTERNAR COMPRADO] Usuário não logado");
+      return;
+    }
+
     produto.isComprado = !produto.isComprado;
 
-    await firestore
-        .collection('listins')
-        .doc(widget.listin.id)
-        .collection('produtos')
-        .doc(produto.id)
-        .update({'isComprado': produto.isComprado});
+    try {
+      await userProducts
+          .doc(produto.id)
+          .update({'isComprado': produto.isComprado});
 
-    // Atualizar a interface para refletir a mudança no valor total
-    refresh();
+      print("🔄 [ALTERNAR] Produto ${produto.name} - comprado: ${produto.isComprado}");
+
+      // Atualizar a interface para refletir a mudança no valor total
+      refresh();
+    } catch (e) {
+      print("❌ [ALTERNAR COMPRADO] Erro: $e");
+    }
   }
 
   ordenarListas() {
@@ -453,26 +509,38 @@ class _ProdutoScreenState extends State<ProdutoScreen> {
   }
   
   setuplisteners(){
-     listener = firestore
-        .collection("listins")
-        .doc(widget.listin.id)
-        .collection("produtos")
+     final userProducts = _userProductsCollection;
+     if (userProducts == null) {
+       print("❌ [LISTENER] Usuário não logado, não é possível configurar listener");
+       return;
+     }
+
+     listener = userProducts
         .snapshots()
         .listen(
       (snapshot) {
-        print("MUDOU!");
+        print("🔄 [LISTENER] Dados alterados! Atualizando lista de produtos...");
         // Atualizar a lista quando houver mudanças no Firestore
         refresh();
       }
     );
   }
   removerProduto(Produto produto) async {
-    await firestore
-        .collection('listins')
-        .doc(widget.listin.id)
-        .collection('produtos')
-        .doc(produto.id)
-        .delete();
+    final userProducts = _userProductsCollection;
+    if (userProducts == null) {
+      print("❌ [REMOVER PRODUTO] Usuário não logado");
+      return;
+    }
+
+    try {
+      await userProducts
+          .doc(produto.id)
+          .delete();
+      
+      print("🗑️ [REMOVER] Produto removido: ${produto.name}");
+    } catch (e) {
+      print("❌ [REMOVER PRODUTO] Erro: $e");
+    }
   }
 double calcularPrecoPegos() {
     double total = 0;

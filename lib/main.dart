@@ -14,7 +14,7 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  runApp(const MyApp());
+  runApp(MyApp());
 
   FirebaseFirestore firestore = FirebaseFirestore.instance;
   firestore.collection("Só para testar").doc("Estou testando").set({
@@ -23,7 +23,9 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  MyApp({super.key});
+
+  final AuthService _authService = AuthService();
 
   // This widget is the root of your application.
   @override
@@ -113,24 +115,45 @@ class MyApp extends StatelessWidget {
           labelStyle: TextStyle(color: Colors.brown.shade700),
         ),
       ),
-      home: StreamBuilder<User?>(
-        stream: AuthService().authStateChanges,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
+      initialRoute: '/',
+      routes: {
+        '/': (context) => StreamBuilder<User?>(
+          stream: _authService.authStateChanges,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
+            
+            if (snapshot.hasData) {
+              return const HomeScreen();
+            }
+            
+            return const AuthScreen();
+          },
+        ),
+        '/auth': (context) => const AuthScreen(),
+        '/home': (context) => const HomeScreen(),
+      },
+      onUnknownRoute: (settings) {
+        return MaterialPageRoute(
+          builder: (context) => Scaffold(
+            appBar: AppBar(
+              title: const Text('Página não encontrada'),
+            ),
+            body: const Center(
+              child: Text(
+                'Rota não encontrada!\nRedirecionando...',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
               ),
-            );
-          }
-          
-          if (snapshot.hasData) {
-            return const HomeScreen();
-          }
-          
-          return const AuthScreen();
-        },
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
