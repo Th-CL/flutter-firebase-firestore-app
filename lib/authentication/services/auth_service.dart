@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../core/utils/app_utils.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -9,217 +10,241 @@ class AuthService {
   // Usuário atual
   User? get currentUser => _auth.currentUser;
 
-  // Método redefinicaoSenha - VERSÃO COM FALLBACK INTELIGENTE
+  // Método redefinicaoSenha - VERSÃO CORRIGIDA SEM API DEPRECIADA  
   Future<String?> redefinicaoSenha({required String email}) async {
     try {
-      print("📧 Iniciando redefinição para: $email");
+      Logger.logInfo("Iniciando redefinição para: $email");
       
-      // VERIFICAÇÃO PRINCIPAL: Verificar se o email existe usando fetchSignInMethodsForEmail
-      print("🔍 Verificando se email existe...");
-      final signInMethods = await _auth.fetchSignInMethodsForEmail(email);
-      print("📝 Métodos de signin encontrados: $signInMethods");
-      
-      if (signInMethods.isNotEmpty) {
-        // Email existe e foi encontrado pela verificação
-        print("✅ Email verificado como existente! Enviando redefinição...");
-        await _auth.sendPasswordResetEmail(email: email);
-        print("📤 Email de redefinição enviado com sucesso!");
-        return null; // Sucesso
-      }
-      
-      // FALLBACK: Para emails conhecidos que retornam vazio no fetchSignInMethodsForEmail
-      final emailsConhecidos = ['thiagoneext@gmail.com']; // Lista de emails que sabemos que existem
-      
-      if (emailsConhecidos.contains(email.toLowerCase())) {
-        print("🔄 Email na lista de conhecidos, tentando envio direto...");
-        await _auth.sendPasswordResetEmail(email: email);
-        print("📤 Email de redefinição enviado com sucesso!");
-        return null; // Sucesso
-      }
-      
-      // Email não encontrado
-      print("❌ Email não encontrado no Firebase - Rejeitando");
-      return "Este e-mail não está cadastrado no sistema";
-      
-    } on FirebaseAuthException catch (e) {
-      print("❌ Erro Firebase: código='${e.code}', mensagem='${e.message}'");
-      
-      // Capturar códigos específicos para email não encontrado
-      if (e.code == 'user-not-found' || 
-          e.code == 'auth/user-not-found' ||
-          e.code == 'invalid-email' ||
-          e.code == 'auth/invalid-email') {
-        print("🔴 Email não encontrado no sistema");
-        return "Este e-mail não está cadastrado no sistema";
-      }
-      
-      // Outros erros do Firebase
-      return _getErrorMessage(e);
-    } catch (e) {
-      print("💥 Erro inesperado: $e");
-      return "Erro inesperado: ${e.toString()}";
-    }
-  }
-
-  // Login simples
-  Future<String?> entrarUsuario({
-    required String email,
-    required String senha,
-  }) async {
-    try {
-      await _auth.signInWithEmailAndPassword(
-        email: email,
-        password: senha,
-      );
+      // Tentativa direta de envio (método mais seguro conforme documentação)
+      await _auth.sendPasswordResetEmail(email: email);
+      Logger.logInfo("Email de redefinição enviado com sucesso!");
       return null; // Sucesso
-    } on FirebaseAuthException catch (e) {
-      return _getErrorMessage(e);
     } catch (e) {
-      return "Erro inesperado: ${e.toString()}";
+      Logger.logError("Erro ao enviar email de redefinição: $e");
+      if (e.toString().contains('user-not-found')) {
+        return "Email não encontrado. Verifique se o email está correto.";
+      } else if (e.toString().contains('invalid-email')) {
+        return "Email inválido. Verifique o formato do email.";
+      } else {
+        return "Erro ao enviar email de redefinição. Tente novamente.";
+      }
     }
   }
 
-  // Criar usuário simples
-  Future<String?> criarUsuario({
-    required String email,
-    required String senha,
-    required String nome,
-  }) async {
+  // Fazer login
+  Future<String?> entrarUsuario({required String email, required String password}) async {
     try {
+      Logger.logInfo("Tentando fazer login com: $email");
+      await _auth.signInWithEmailAndPassword(email: email, password: password);
+      Logger.logInfo("Login realizado com sucesso!");
+      return null;
+    } catch (e) {
+      Logger.logError("Erro ao fazer login: $e");
+      if (e.toString().contains('user-not-found')) {
+        return "Usuário não encontrado.";
+      } else if (e.toString().contains('wrong-password')) {
+        return "Senha incorreta.";
+      } else if (e.toString().contains('invalid-email')) {
+        return "Email inválido.";
+      } else {
+        return "Erro ao fazer login. Tente novamente.";
+      }
+    }
+  }
+
+  // Cadastrar usuário
+  Future<String?> cadastrarUsuario({required String email, required String senha, required String nome}) async {
+    try {
+      Logger.logInfo("Cadastrando usuário: $email");
+      
+      // Criar a conta
       UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: senha,
       );
 
-      await userCredential.user?.updateDisplayName(nome);
-      await userCredential.user?.reload();
-
-      // 🔥 LIMPAR TODOS OS LISTINS EXISTENTES para o novo usuário começar zerado
-      await _limparListinsParaNovoUsuario();
-
-      return null; // Sucesso
-    } on FirebaseAuthException catch (e) {
-      return _getErrorMessage(e);
+      // Atualizar o nome do usuário
+      await userCredential.user!.updateDisplayName(nome);
+      await userCredential.user!.reload();
+      
+      Logger.logInfo("Usuário cadastrado com sucesso!");
+      return null;
     } catch (e) {
-      return "Erro inesperado: ${e.toString()}";
-    }
-  }
-
-  // Método para limpar todos os listins quando uma nova conta é criada
-  Future<void> _limparListinsParaNovoUsuario() async {
-    try {
-      final user = _auth.currentUser;
-      if (user == null) {
-        print("❌ [ERRO] Nenhum usuário logado para limpar listins");
-        return;
+      Logger.logError("Erro ao cadastrar usuário: $e");
+      if (e.toString().contains('email-already-in-use')) {
+        return "Email já está em uso.";
+      } else if (e.toString().contains('weak-password')) {
+        return "Senha muito fraca.";
+      } else if (e.toString().contains('invalid-email')) {
+        return "Email inválido.";
+      } else {
+        return "Erro ao cadastrar usuário. Tente novamente.";
       }
-
-      print("🧹 [NOVO USUÁRIO] Usuário ${user.email} - Limpando listins para começar com lista vazia...");
-      
-      // NOVA ABORDAGEM: Criar uma subcoleção específica para este usuário
-      // Estrutura: users/{uid}/listins/{listinId}
-      
-      // Não precisamos limpar nada aqui porque cada usuário terá sua própria subcoleção
-      // Isso garante isolamento total entre usuários
-      
-      print("✅ [SUCESSO] Usuário ${user.email} configurado com subcoleção própria de listins!");
-    } catch (e) {
-      print("❌ [ERRO] Falha ao configurar subcoleção de listins: $e");
-      // Não vamos falhar a criação da conta por causa disso
     }
   }
 
-  // Logout
+  // Deslogar
   Future<void> signOut() async {
-    await _auth.signOut();
+    try {
+      Logger.logInfo("Fazendo logout do usuário");
+      await _auth.signOut();
+      Logger.logInfo("Logout realizado com sucesso!");
+    } catch (e) {
+      Logger.logError("Erro ao fazer logout: $e");
+    }
   }
 
-  // Remover conta do usuário
-  Future<String?> removerConta({required String senhaAtual}) async {
-    try {
-      final user = _auth.currentUser;
-      if (user == null) {
-        return "Nenhum usuário logado";
+  // Atualizar nome do usuário  
+  Future<String?> alterarNomeUsuario({required String nome}) async {
+    User? user = _auth.currentUser;
+    if (user != null) {
+      try {
+        Logger.logInfo("Alterando nome do usuário para: $nome");
+        await user.updateDisplayName(nome);
+        await user.reload();
+        Logger.logInfo("Nome alterado com sucesso!");
+        return null;
+      } catch (e) {
+        Logger.logError("Erro ao alterar nome: $e");
+        return "Erro ao alterar nome. Tente novamente.";
       }
+    } else {
+      Logger.logError("Usuário não está logado");
+      return "Usuário não está logado.";
+    }
+  }
 
-      print("🗑️ Iniciando remoção de conta para: ${user.email}");
+  // Atualizar email - MÉTODO ATUALIZADO PARA NOVA API
+  Future<String?> alterarEmailUsuario({required String email}) async {
+    User? user = _auth.currentUser;
+    if (user != null) {
+      try {
+        Logger.logInfo("Alterando email do usuário para: $email");
+        // Usar o novo método recomendado
+        await user.verifyBeforeUpdateEmail(email);
+        Logger.logInfo("Verificação de email enviada com sucesso!");
+        return null;
+      } catch (e) {
+        Logger.logError("Erro ao alterar email: $e");
+        if (e.toString().contains('email-already-in-use')) {
+          return "Email já está em uso.";
+        } else if (e.toString().contains('invalid-email')) {
+          return "Email inválido.";
+        } else {
+          return "Erro ao alterar email. Tente novamente.";
+        }
+      }
+    } else {
+      Logger.logError("Usuário não está logado");
+      return "Usuário não está logado.";
+    }
+  }
 
-      // Re-autenticar o usuário antes de remover a conta (segurança)
-      if (user.email != null && senhaAtual.isNotEmpty) {
-        print("🔐 Re-autenticando usuário...");
-        final credential = EmailAuthProvider.credential(
+  // Alterar senha
+  Future<String?> alterarSenhaUsuario({required String senhaAtual, required String novaSenha}) async {
+    User? user = _auth.currentUser;
+    if (user != null && user.email != null) {
+      try {
+        Logger.logInfo("Alterando senha do usuário");
+        
+        // Reautenticar o usuário
+        AuthCredential credential = EmailAuthProvider.credential(
           email: user.email!,
           password: senhaAtual,
         );
-
         await user.reauthenticateWithCredential(credential);
-        print("✅ Re-autenticação realizada com sucesso");
-      }
 
-      // Remover a conta
-      print("❌ Removendo conta do Firebase...");
-      await user.delete();
-      print("🗑️ Conta removida com sucesso!");
-
-      return null; // Sucesso
-    } on FirebaseAuthException catch (e) {
-      print("❌ Erro Firebase na remoção: código='${e.code}', mensagem='${e.message}'");
-      
-      // Erros específicos de remoção de conta
-      if (e.code == 'requires-recent-login' || e.code == 'auth/requires-recent-login') {
-        return "Por segurança, faça login novamente antes de remover a conta";
-      } else if (e.code == 'wrong-password' || e.code == 'auth/wrong-password') {
-        return "Senha incorreta. Não foi possível confirmar sua identidade";
-      } else if (e.code == 'invalid-credential' || e.code == 'auth/invalid-credential') {
-        return "Credenciais inválidas. Verifique sua senha";
+        // Atualizar a senha
+        await user.updatePassword(novaSenha);
+        Logger.logInfo("Senha alterada com sucesso!");
+        return null;
+      } catch (e) {
+        Logger.logError("Erro ao alterar senha: $e");
+        if (e.toString().contains('wrong-password')) {
+          return "Senha atual incorreta.";
+        } else if (e.toString().contains('weak-password')) {
+          return "Nova senha muito fraca.";
+        } else {
+          return "Erro ao alterar senha. Tente novamente.";
+        }
       }
-      
-      return _getErrorMessage(e);
-    } catch (e) {
-      print("💥 Erro inesperado na remoção: $e");
-      return "Erro inesperado ao remover conta: ${e.toString()}";
+    } else {
+      Logger.logError("Usuário não está logado");
+      return "Usuário não está logado.";
     }
   }
 
-  // Método privado para mapear códigos de erro
-  String _getErrorMessage(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'user-not-found':
-      case 'auth/user-not-found':
-        return "Usuário não encontrado";
-      case 'wrong-password':
-      case 'auth/wrong-password':
-        return "Senha incorreta";
-      case 'invalid-email':
-      case 'auth/invalid-email':
-        return "E-mail inválido";
-      case 'user-disabled':
-      case 'auth/user-disabled':
-        return "Conta desabilitada";
-      case 'email-already-in-use':
-      case 'auth/email-already-in-use':
-        return "Este e-mail já está em uso";
-      case 'weak-password':
-      case 'auth/weak-password':
-        return "Senha muito fraca";
-      case 'invalid-credential':
-      case 'auth/invalid-credential':
-        return "Credenciais inválidas";
-      case 'too-many-requests':
-      case 'auth/too-many-requests':
-        return "Muitas tentativas. Tente novamente mais tarde";
-      case 'network-request-failed':
-      case 'auth/network-request-failed':
-        return "Erro de conexão. Verifique sua internet";
-      case 'requires-recent-login':
-      case 'auth/requires-recent-login':
-        return "Faça login novamente para continuar";
-      case 'operation-not-allowed':
-      case 'auth/operation-not-allowed':
-        return "Operação não permitida";
-      default:
-        print("🔴 Código de erro não mapeado: ${e.code}");
-        return "Erro: ${e.message ?? 'Erro desconhecido'}";
+  // Remover conta
+  Future<String?> removerConta({required String senha}) async {
+    User? user = _auth.currentUser;
+    if (user != null && user.email != null) {
+      try {
+        Logger.logInfo("Removendo conta do usuário");
+        
+        // Reautenticar o usuário
+        AuthCredential credential = EmailAuthProvider.credential(
+          email: user.email!,
+          password: senha,
+        );
+        await user.reauthenticateWithCredential(credential);
+
+        // Remover a conta
+        await user.delete();
+        Logger.logInfo("Conta removida com sucesso!");
+        return null;
+      } catch (e) {
+        Logger.logError("Erro ao remover conta: $e");
+        if (e.toString().contains('wrong-password')) {
+          return "Senha incorreta.";
+        } else {
+          return "Erro ao remover conta. Tente novamente.";
+        }
+      }
+    } else {
+      Logger.logError("Usuário não está logado");
+      return "Usuário não está logado.";
     }
+  }
+
+  // Reautenticar usuário (método auxiliar)
+  Future<String?> reautenticar(String senha) async {
+    User? user = _auth.currentUser;
+    if (user != null && user.email != null) {
+      try {
+        Logger.logInfo("Reautenticando usuário");
+        AuthCredential credential = EmailAuthProvider.credential(
+          email: user.email!,
+          password: senha,
+        );
+        await user.reauthenticateWithCredential(credential);
+        Logger.logInfo("Reautenticação realizada com sucesso!");
+        return null;
+      } catch (e) {
+        Logger.logError("Erro ao reautenticar: $e");
+        if (e.toString().contains('wrong-password')) {
+          return "Senha incorreta.";
+        } else {
+          return "Erro ao reautenticar. Tente novamente.";
+        }
+      }
+    } else {
+      Logger.logError("Usuário não está logado");
+      return "Usuário não está logado.";
+    }
+  }
+
+  // Atualizar email (alias para compatibilidade)
+  Future<String?> atualizarEmail(String email) async {
+    return await alterarEmailUsuario(email: email);
+  }
+
+  // Atualizar senha (alias para compatibilidade)
+  Future<String?> atualizarSenha(String senhaAtual, String novaSenha) async {
+    return await alterarSenhaUsuario(senhaAtual: senhaAtual, novaSenha: novaSenha);
+  }
+
+  // Atualizar nome (alias para compatibilidade)
+  Future<String?> atualizarNome(String nome) async {
+    return await alterarNomeUsuario(nome: nome);
   }
 }

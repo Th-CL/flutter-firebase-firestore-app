@@ -263,11 +263,11 @@ class _AuthScreenState extends State<AuthScreen> {
         // Login
         erro = await _authService.entrarUsuario(
           email: email,
-          senha: senha,
+          password: senha,
         );
       } else {
         // Cadastro
-        erro = await _authService.criarUsuario(
+        erro = await _authService.cadastrarUsuario(
           email: email,
           senha: senha,
           nome: nome ?? '',

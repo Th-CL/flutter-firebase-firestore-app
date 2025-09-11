@@ -6,6 +6,7 @@ import 'firebase_options.dart';
 import 'firestore/presentation/home_screen.dart';
 import 'authentication/screens/auth_screen.dart';
 import 'authentication/services/auth_service.dart';
+import 'services/theme_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +14,9 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  
+  // Carregar tema salvo
+  await ThemeService().loadTheme();
 
   runApp(MyApp());
 
@@ -22,10 +26,31 @@ void main() async {
   });
 }
 
-class MyApp extends StatelessWidget {
-  MyApp({super.key});
+class MyApp extends StatefulWidget {
+  const MyApp({super.key});
 
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
   final AuthService _authService = AuthService();
+  final ThemeService _themeService = ThemeService();
+
+  @override
+  void initState() {
+    super.initState();
+    // Escutar mudanças no tema
+    _themeService.addListener(() {
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _themeService.removeListener(() {});
+    super.dispose();
+  }
 
   // This widget is the root of your application.
   @override
@@ -33,88 +58,9 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Lista de Compras',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        // Usando as cores diretamente
-        primarySwatch: Colors.green,
-        primaryColor: const Color.fromARGB(255, 0, 2, 0),
-        colorScheme: ColorScheme.fromSwatch(
-          primarySwatch: Colors.green,
-          accentColor: Colors.lightGreen.shade200,
-        ).copyWith(
-          secondary: Colors.blue.shade500,
-          surface: Colors.green.shade50,
-          onSurface: Colors.brown.shade800,
-        ),
-        
-        // AppBar theme
-        appBarTheme: AppBarTheme(
-          backgroundColor: Colors.green.shade700,
-          foregroundColor: Colors.white,
-          elevation: 4,
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.only(
-              bottomLeft: Radius.circular(20),
-              bottomRight: Radius.circular(20),
-            ),
-          ),
-          titleTextStyle: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        
-        // FloatingActionButton theme
-        floatingActionButtonTheme: FloatingActionButtonThemeData(
-          backgroundColor: Colors.blue.shade600,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        
-        // Card theme
-        cardTheme: CardThemeData(
-          color: Colors.green.shade50,
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        
-        // ElevatedButton theme
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.green.shade600,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ),
-        
-        // TextButton theme
-        textButtonTheme: TextButtonThemeData(
-          style: TextButton.styleFrom(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ),
-        
-        // Input decoration theme
-        inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.green.shade300),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: Colors.green.shade600, width: 2),
-          ),
-          labelStyle: TextStyle(color: Colors.brown.shade700),
-        ),
-      ),
+      theme: _themeService.lightTheme,
+      darkTheme: _themeService.darkTheme,
+      themeMode: _themeService.isDarkMode ? ThemeMode.dark : ThemeMode.light,
       initialRoute: '/',
       routes: {
         '/': (context) => StreamBuilder<User?>(
